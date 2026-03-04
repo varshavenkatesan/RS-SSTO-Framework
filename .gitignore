@@ -5,3 +5,16 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+node_modules/
+dashboard/node_modules/
+dashboard/dist/
+.env
+*.log
+app_state.json
+output/
+venv/
+.agents/
+.agent/
+_agents/
+_agent/
+brain/
