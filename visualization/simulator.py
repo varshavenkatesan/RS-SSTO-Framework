@@ -30,6 +30,9 @@ from config import (
 )
 from utils.math_utils import clamp_speed
 from agents.agent import Agent
+from agents.rescue_agent import RescueAgent
+from models.rescue_priority import compute_rescue_score
+from api_mock import dump_app_state
 from radar.radar_input import generate_agent_positions
 from environment.environment import Environment
 from metrics.metrics import MetricsCollector
@@ -218,7 +221,7 @@ def _resolve_hazard_overlap(agents: Iterable, env) -> int:
     return fixed
 
 
-def _draw(screen, agents, trails, ghosts, env, algo_name, frame, font, offset_x: int = 0):
+def _draw(screen, agents, trails, ghosts, rescue_agents, env, algo_name, frame, font, offset_x: int = 0):
     """Draw one frame with trails, velocity arrows, route hints, and evacuated ghosts."""
     # Hazard zone
     pygame.draw.circle(
@@ -286,6 +289,14 @@ def _draw(screen, agents, trails, ghosts, env, algo_name, frame, font, offset_x:
             (int(offset_x + a.pos[0]), int(a.pos[1])),
             int(a.radius),
         )
+        
+        # Highlight high priority victims
+        if hasattr(a, 'rescue_score') and a.rescue_score > 4.0:
+            pygame.draw.circle(
+                screen, (255, 60, 60),
+                (int(offset_x + a.pos[0]), int(a.pos[1])),
+                int(a.radius + 3), 2
+            )
 
         # Velocity arrow (scaled)
         vel = a.vel
@@ -296,6 +307,25 @@ def _draw(screen, agents, trails, ghosts, env, algo_name, frame, font, offset_x:
             (int(offset_x + a.pos[0]), int(a.pos[1])),
             (int(offset_x + end_pos[0]), int(end_pos[1])), 2,
         )
+
+    # Draw rescue agents
+    for ra in rescue_agents:
+        pygame.draw.circle(
+            screen, (50, 255, 100),
+            (int(offset_x + ra.pos[0]), int(ra.pos[1])),
+            int(ra.radius),
+        )
+        pygame.draw.circle(
+            screen, (255, 255, 255),
+            (int(offset_x + ra.pos[0]), int(ra.pos[1])),
+            int(ra.radius), 1
+        )
+        if ra.target_agent:
+            pygame.draw.line(
+                screen, (50, 255, 100),
+                (int(offset_x + ra.pos[0]), int(ra.pos[1])),
+                (int(offset_x + ra.target_agent.pos[0]), int(ra.target_agent.pos[1])), 1
+            )
 
     # HUD
     active = sum(1 for a in agents if not a.evacuated)
@@ -313,6 +343,8 @@ def _draw(screen, agents, trails, ghosts, env, algo_name, frame, font, offset_x:
         "White arrow = velocity",
         "Faint line = recent trail",
         "Faded lines = evacuated paths",
+        "Red ring = high priority victim",
+        "Green circle = rescue agent",
     ]
     for i, text in enumerate(legend):
         lbl = font.render(text, True, (220, 220, 220))
@@ -354,6 +386,14 @@ def run_visual(
         agents = [Agent(x, y) for x, y in positions]
         trails = [collections.deque(maxlen=TRAIL_LEN) for _ in agents]
         ghosts = []
+        
+        # Initialize rescue agents
+        rescue_agents = [
+            RescueAgent(np.array(env.exit.pos) + np.array([-20, -20]), env),
+            RescueAgent(np.array(env.exit.pos) + np.array([-20, 20]), env),
+            RescueAgent(np.array(env.exit.pos) + np.array([20, 0]), env)
+        ]
+        
         for idx, ag in enumerate(agents):
             trails[idx].append(tuple(ag.pos))
         collector = MetricsCollector(len(agents))
@@ -386,6 +426,15 @@ def run_visual(
 
             if not paused:
                 step_fn(agents, env)
+                
+                # Update rescue priorities and agents
+                for a in agents:
+                    a.rescue_score = compute_rescue_score(a, env, getattr(a, "panic", 0.0))
+                for ra in rescue_agents:
+                    ra.step(agents)
+                if frame % 30 == 0:
+                    dump_app_state(agents, rescue_agents, env, algo_name, frame)
+                    
                 # Damp velocity slightly to avoid tunnelling
                 for a in agents:
                     a.vel = clamp_speed(a.vel, a.max_speed * MAX_STEP_SCALE)
@@ -412,7 +461,7 @@ def run_visual(
                         trails[idx].clear()
 
             screen.fill(COL_BG)
-            _draw(screen, agents, trails, ghosts, env, algo_name, frame, font, offset_x=0)
+            _draw(screen, agents, trails, ghosts, rescue_agents, env, algo_name, frame, font, offset_x=0)
             # HUD extension: recent events
             for i, msg in enumerate(recent_messages):
                 lbl = font.render(f"Event: {msg}", True, (200, 200, 200))
@@ -485,6 +534,16 @@ def run_visual_split(
 
     agents_a = [Agent(x, y) for x, y in positions]
     agents_b = [Agent(x, y) for x, y in positions]
+    rescue_agents_a = [
+        RescueAgent(np.array(env_a.exit.pos) + np.array([-20, -20]), env_a),
+        RescueAgent(np.array(env_a.exit.pos) + np.array([-20, 20]), env_a),
+        RescueAgent(np.array(env_a.exit.pos) + np.array([20, 0]), env_a)
+    ]
+    rescue_agents_b = [
+        RescueAgent(np.array(env_b.exit.pos) + np.array([-20, -20]), env_b),
+        RescueAgent(np.array(env_b.exit.pos) + np.array([-20, 20]), env_b),
+        RescueAgent(np.array(env_b.exit.pos) + np.array([20, 0]), env_b)
+    ]
     trails_a = [collections.deque(maxlen=TRAIL_LEN) for _ in agents_a]
     trails_b = [collections.deque(maxlen=TRAIL_LEN) for _ in agents_b]
     ghosts_a = []
@@ -530,6 +589,21 @@ def run_visual_split(
         if not paused:
             fn_a(agents_a, env_a)
             fn_b(agents_b, env_b)
+            
+            for a in agents_a:
+                a.rescue_score = compute_rescue_score(a, env_a, getattr(a, "panic", 0.0))
+            for ra in rescue_agents_a:
+                ra.step(agents_a)
+            if frame % 30 == 0:
+                dump_app_state(agents_a, rescue_agents_a, env_a, name_a, frame)
+                
+            for a in agents_b:
+                a.rescue_score = compute_rescue_score(a, env_b, getattr(a, "panic", 0.0))
+            for ra in rescue_agents_b:
+                ra.step(agents_b)
+            if frame % 30 == 0:
+                dump_app_state(agents_b, rescue_agents_b, env_b, name_b, frame)
+
             for a in agents_a:
                 a.vel = clamp_speed(a.vel, a.max_speed * MAX_STEP_SCALE)
             for a in agents_b:
@@ -566,8 +640,8 @@ def run_visual_split(
                     trails_b[idx].clear()
 
         screen.fill(COL_BG)
-        _draw(screen, agents_a, trails_a, ghosts_a, env_a, name_a, frame, font, offset_x=0)
-        _draw(screen, agents_b, trails_b, ghosts_b, env_b, name_b, frame, font, offset_x=MAP_WIDTH + 8)
+        _draw(screen, agents_a, trails_a, ghosts_a, rescue_agents_a, env_a, name_a, frame, font, offset_x=0)
+        _draw(screen, agents_b, trails_b, ghosts_b, rescue_agents_b, env_b, name_b, frame, font, offset_x=MAP_WIDTH + 8)
         for i, msg in enumerate(recent_messages):
             lbl = font.render(f"Event: {msg}", True, (200, 200, 200))
             screen.blit(lbl, (10, MAP_HEIGHT - 80 + i * 16))

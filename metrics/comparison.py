@@ -143,7 +143,7 @@ def run_single(
 
     if verbose:
         print(f"  {name:>8s}  |  Evac {result['Evacuated']:>3d}/{NUM_AGENTS}"
-              f"  |  Time {result['Evac Time']:>5d}"
+              f"  |  Time {result['Evacuation Time']:>5d}"
               f"  |  Throughput {result['Throughput']:.4f}"
               f"  |  Congestion {result['Congestion']:.4f}"
               f"  |  {elapsed:.2f}s")
@@ -186,7 +186,7 @@ def run_comparison(seed: int = 42, verbose: bool = True, record_positions: bool 
         best = max(results, key=lambda k: (
             results[k]["Evacuated"],
             results[k]["Throughput"],
-            -results[k]["Evac Time"],
+            -results[k]["Evacuation Time"],
         ))
         print(f"  ★ Best algorithm: {best}  "
               f"({results[best]['Evacuated']} evacuated, "

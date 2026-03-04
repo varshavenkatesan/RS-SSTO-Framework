@@ -69,7 +69,7 @@ class MetricsCollector:
         return {
             "Total Agents":     self.total_agents,
             "Evacuated":        evacuated_count,
-            "Evac Time":        evac_time,
+            "Evacuation Time":  evac_time,
             "Avg Time":         avg_time,
             "Throughput":       round(evacuated_count / max(evac_time, 1), 4),
             "Congestion":       round(float(np.mean(self.frame_congestion)) if self.frame_congestion else 0, 4),

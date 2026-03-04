@@ -98,7 +98,7 @@ def main():
 
 def _print_table(results: dict[str, dict]):
     """Pretty-print a comprehensive comparison table to stdout."""
-    keys = ["Total Agents", "Evacuated", "Evac Time", "Avg Time", 
+    keys = ["Total Agents", "Evacuated", "Evacuation Time", "Avg Time", 
             "Throughput", "Congestion", "Efficiency"]
     header = f"{'Algorithm':>12s}"
     for k in keys:
