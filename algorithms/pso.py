@@ -13,30 +13,35 @@ Where:
 
 from __future__ import annotations
 import numpy as np
-from config import PSO_W, PSO_C1, PSO_C2
+from sim_config import PSO_W, PSO_C1, PSO_C2
 from utils.math_utils import distance, clamp_speed
 
 
-def _find_gbest(agents: list) -> np.ndarray:
-    """Return the position of the agent with the smallest pbest_dist."""
+def _find_gbest(agents: list, env) -> np.ndarray:
+    """Return the position of the agent with the smallest distance to its nearest exit."""
     best_agent = min(
         (a for a in agents if not a.evacuated),
-        key=lambda a: a.pbest_dist,
+        key=lambda a: min(distance(a.pbest_pos, ex.pos) for ex in env.exits),
         default=None,
     )
     if best_agent is None:
-        return np.array([780, 300], dtype=float)   # fallback to exit
+        from sim_config import EXIT_POSITIONS
+        return np.array(EXIT_POSITIONS[0], dtype=float)
     return best_agent.pbest_pos.copy()
 
 
 def pso_step(agents: list, environment, dt: float = 1.0) -> None:
     """Advance every non-evacuated agent by one PSO tick."""
-    gbest = _find_gbest(agents)
+    gbest = _find_gbest(agents, environment)
     rng = np.random.default_rng()
 
     for agent in agents:
         if agent.evacuated:
             continue
+            
+        # Target closest exit
+        agent.goal = min(environment.exits, key=lambda ex: distance(agent.pos, ex.pos)).pos
+        agent.pbest_dist = distance(agent.pbest_pos, agent.goal)
 
         r1 = rng.random(2)
         r2 = rng.random(2)

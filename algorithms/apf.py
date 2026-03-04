@@ -12,7 +12,7 @@ Three potential fields combine:
 
 from __future__ import annotations
 import numpy as np
-from config import APF_ATTRACT_GAIN, APF_REPULSE_GAIN, APF_REPULSE_RANGE
+from sim_config import APF_ATTRACT_GAIN, APF_REPULSE_GAIN, APF_REPULSE_RANGE
 from utils.math_utils import unit_vector, distance, clamp_speed
 
 
@@ -23,6 +23,9 @@ def apf_step(agents: list, environment, dt: float = 1.0) -> None:
     for agent in agents:
         if agent.evacuated:
             continue
+            
+        # Target closest exit
+        agent.goal = min(environment.exits, key=lambda ex: distance(agent.pos, ex.pos)).pos
 
         force = np.zeros(2)
 

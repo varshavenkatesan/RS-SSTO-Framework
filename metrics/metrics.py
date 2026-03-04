@@ -25,7 +25,7 @@ class MetricsCollector:
         self.evacuated_at_frame: list[int] = []
         self.final_frame: int = 0
         # Exit parameters for congestion calculation
-        from config import EXIT_RADIUS
+        from sim_config import EXIT_RADIUS
         self.exit_radius = EXIT_RADIUS
 
     # ── per-frame update ─────────────────────────────────────────────────
@@ -39,19 +39,27 @@ class MetricsCollector:
         speeds = [float(np.linalg.norm(a.vel)) for a in active]
         self.frame_speeds.append(float(np.mean(speeds)))
 
-        # Congestion: density of agents near exit (agents per unit area)
-        # Count agents within 3x exit radius (exit vicinity zone)
-        from config import EXIT_POS
-        exit_pos = np.array(EXIT_POS, dtype=float)
+        # Congestion: density of agents near exits
+        # Count agents within 3x exit radius of any exit
+        from sim_config import EXIT_POSITIONS
         exit_vicinity_radius = self.exit_radius * 3.0
-        agents_near_exit = sum(
-            1 for a in active
-            if float(np.linalg.norm(a.pos - exit_pos)) < exit_vicinity_radius
-        )
-        # Area of exit vicinity zone
-        exit_area = np.pi * (exit_vicinity_radius ** 2)
+        
+        agents_near_any_exit = 0
+        for a in active:
+            # Check if agent is near any of the exits
+            is_near = False
+            for pos in EXIT_POSITIONS:
+                if float(np.linalg.norm(a.pos - np.array(pos))) < exit_vicinity_radius:
+                    is_near = True
+                    break
+            if is_near:
+                agents_near_any_exit += 1
+
+        # Area of exit vicinity zones (approx sum, overlapping zones counted separately if they exists)
+        # For simplicity, we'll just use the count of agents near any exit.
+        exit_area = len(EXIT_POSITIONS) * np.pi * (exit_vicinity_radius ** 2)
         # Density: agents per 1000 square pixels (normalized)
-        density = (agents_near_exit / exit_area) * 1000.0
+        density = (agents_near_any_exit / exit_area) * 1000.0
         self.frame_congestion.append(density)
 
         # Track newly evacuated

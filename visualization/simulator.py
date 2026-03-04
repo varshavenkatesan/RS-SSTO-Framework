@@ -23,10 +23,10 @@ try:
 except ImportError:
     imageio = None
 
-from config import (
+from sim_config import (
     MAP_WIDTH, MAP_HEIGHT, FPS, NUM_AGENTS, MAX_FRAMES,
     COL_BG, COL_AGENT, COL_EXIT, COL_HAZARD, COL_OBS, COL_TEXT,
-    EXIT_RADIUS, HAZARD_RADIUS,
+    EXIT_RADIUS, HAZARD_RADIUS, EXIT_POSITIONS,
 )
 from utils.math_utils import clamp_speed
 from agents.agent import Agent
@@ -237,13 +237,13 @@ def _draw(screen, agents, trails, ghosts, rescue_agents, env, algo_name, frame, 
         r.move_ip(offset_x, 0)
         pygame.draw.rect(screen, COL_OBS, r)
 
-    # Exit
-    ex = env.exit
-    pygame.draw.circle(
-        screen, COL_EXIT,
-        (int(offset_x + ex.pos[0]), int(ex.pos[1])),
-        int(ex.radius), 0,
-    )
+    # Exits
+    for ex in env.exits:
+        pygame.draw.circle(
+            screen, COL_EXIT,
+            (int(offset_x + ex.pos[0]), int(ex.pos[1])),
+            int(ex.radius), 0,
+        )
 
     # Evacuated ghosts (faded trails)
     for ghost_trail in ghosts:
@@ -273,7 +273,8 @@ def _draw(screen, agents, trails, ghosts, rescue_agents, env, algo_name, frame, 
             )
 
         # Planned route line to exit (green if clear; amber if blocked by hazard)
-        ex = env.exit
+        from utils.math_utils import distance
+        ex = min(env.exits, key=lambda e: distance(a.pos, e.pos))
         line_colour = (60, 200, 110)
         if _line_intersects_hazard(a.pos, ex.pos, env.hazard_pos, env.hazard_radius * 1.05):
             line_colour = (255, 170, 60)
@@ -389,9 +390,9 @@ def run_visual(
         
         # Initialize rescue agents
         rescue_agents = [
-            RescueAgent(np.array(env.exit.pos) + np.array([-20, -20]), env),
-            RescueAgent(np.array(env.exit.pos) + np.array([-20, 20]), env),
-            RescueAgent(np.array(env.exit.pos) + np.array([20, 0]), env)
+            RescueAgent(np.array(env.exits[0].pos) + np.array([-20, -20]), env),
+            RescueAgent(np.array(env.exits[0].pos) + np.array([-20, 20]), env),
+            RescueAgent(np.array(env.exits[0].pos) + np.array([20, 0]), env)
         ]
         
         for idx, ag in enumerate(agents):
@@ -427,9 +428,16 @@ def run_visual(
             if not paused:
                 step_fn(agents, env)
                 
-                # Update rescue priorities and agents
+                # Update rescue priorities, demographics, and sensor fusion
+                from core.sensor_fusion import fuse_sensors
                 for a in agents:
                     a.rescue_score = compute_rescue_score(a, env, getattr(a, "panic", 0.0))
+                    a.classification, a.fusion_confidence = fuse_sensors(a, env)
+                    
+                    if env.is_inside_hazard(a.pos):
+                        a.health = max(0.0, a.health - 0.5)
+                        a.max_speed = max(0.5, a.max_speed * 0.99) # decrease speed when hurt
+                env.grow_hazard(0.02)
                 for ra in rescue_agents:
                     ra.step(agents)
                 if frame % 30 == 0:
@@ -535,14 +543,14 @@ def run_visual_split(
     agents_a = [Agent(x, y) for x, y in positions]
     agents_b = [Agent(x, y) for x, y in positions]
     rescue_agents_a = [
-        RescueAgent(np.array(env_a.exit.pos) + np.array([-20, -20]), env_a),
-        RescueAgent(np.array(env_a.exit.pos) + np.array([-20, 20]), env_a),
-        RescueAgent(np.array(env_a.exit.pos) + np.array([20, 0]), env_a)
+        RescueAgent(np.array(env_a.exits[0].pos) + np.array([-20, -20]), env_a),
+        RescueAgent(np.array(env_a.exits[0].pos) + np.array([-20, 20]), env_a),
+        RescueAgent(np.array(env_a.exits[0].pos) + np.array([20, 0]), env_a)
     ]
     rescue_agents_b = [
-        RescueAgent(np.array(env_b.exit.pos) + np.array([-20, -20]), env_b),
-        RescueAgent(np.array(env_b.exit.pos) + np.array([-20, 20]), env_b),
-        RescueAgent(np.array(env_b.exit.pos) + np.array([20, 0]), env_b)
+        RescueAgent(np.array(env_b.exits[0].pos) + np.array([-20, -20]), env_b),
+        RescueAgent(np.array(env_b.exits[0].pos) + np.array([-20, 20]), env_b),
+        RescueAgent(np.array(env_b.exits[0].pos) + np.array([20, 0]), env_b)
     ]
     trails_a = [collections.deque(maxlen=TRAIL_LEN) for _ in agents_a]
     trails_b = [collections.deque(maxlen=TRAIL_LEN) for _ in agents_b]
@@ -592,6 +600,10 @@ def run_visual_split(
             
             for a in agents_a:
                 a.rescue_score = compute_rescue_score(a, env_a, getattr(a, "panic", 0.0))
+                if env_a.is_inside_hazard(a.pos):
+                    a.health = max(0.0, a.health - 0.5)
+                    a.max_speed = max(0.5, a.max_speed * 0.99)
+            env_a.grow_hazard(0.02)
             for ra in rescue_agents_a:
                 ra.step(agents_a)
             if frame % 30 == 0:
@@ -599,6 +611,10 @@ def run_visual_split(
                 
             for a in agents_b:
                 a.rescue_score = compute_rescue_score(a, env_b, getattr(a, "panic", 0.0))
+                if env_b.is_inside_hazard(a.pos):
+                    a.health = max(0.0, a.health - 0.5)
+                    a.max_speed = max(0.5, a.max_speed * 0.99)
+            env_b.grow_hazard(0.02)
             for ra in rescue_agents_b:
                 ra.step(agents_b)
             if frame % 30 == 0:

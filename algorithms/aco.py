@@ -13,10 +13,11 @@ Grid resolution = ACO_GRID px per cell.
 
 from __future__ import annotations
 import numpy as np
-from config import (
+from sim_config import (
     MAP_WIDTH, MAP_HEIGHT,
     ACO_EVAPORATION, ACO_DEPOSIT, ACO_GRID,
     ACO_ALPHA, ACO_BETA,
+    EXIT_POSITIONS,
 )
 from utils.math_utils import unit_vector, distance, clamp_speed
 
@@ -91,15 +92,18 @@ def aco_step(agents: list, environment, dt: float = 1.0) -> None:
     # Evaporate once per tick
     _phero.evaporate()
 
-    # Seed pheromone near exit so agents have something to follow
-    from config import EXIT_POS
-    exit_pos = np.array(EXIT_POS, dtype=float)
-    _phero.deposit(exit_pos, ACO_DEPOSIT * 0.5)
+    # Seed pheromone near all exits so agents have something to follow
+    for pos in EXIT_POSITIONS:
+        exit_pos = np.array(pos, dtype=float)
+        _phero.deposit(exit_pos, ACO_DEPOSIT * 0.5)
 
     for agent in agents:
         if agent.evacuated:
             _phero.deposit(agent.pos, ACO_DEPOSIT * 2)
             continue
+            
+        # Target closest exit
+        agent.goal = min(environment.exits, key=lambda ex: distance(agent.pos, ex.pos)).pos
 
         # Distance-based pheromone influence
         dist_to_goal = distance(agent.pos, agent.goal)

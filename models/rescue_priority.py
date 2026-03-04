@@ -27,11 +27,23 @@ def compute_rescue_score(agent, env, local_panic: float) -> float:
         # Scale 0 to 5 based on proximity
         risk_score = 5.0 * max(0, 1.0 - dist_to_hazard / (env.hazard_radius * 2.5))
         
-    # Accessibility (distance to exit) - further away = harder to reach = needs more help
-    dist_to_exit = distance(agent.pos, env.exit.pos)
+    # Accessibility (distance to nearest exit) - further away = harder to reach = needs more help
+    dist_to_exit = min(distance(agent.pos, ex.pos) for ex in env.exits)
     access_score = (dist_to_exit / 800.0) * 3.0  # normalize somewhat, max ~3.0
+    
+    # Demographics and Health
+    demo_score = 0.0
+    if hasattr(agent, "profile"):
+        if agent.profile == "Elderly":
+            demo_score = 2.0
+        elif agent.profile == "Child":
+            demo_score = 3.0
+            
+    health_score = 0.0
+    if hasattr(agent, "health"):
+        health_score = 5.0 * max(0.0, 1.0 - (agent.health / 100.0))
     
     # Panic multiplier
     panic_score = local_panic * 2.0
     
-    return risk_score + access_score + panic_score
+    return risk_score + access_score + panic_score + demo_score + health_score

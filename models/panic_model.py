@@ -8,7 +8,7 @@ Panic influences agent speed and adds erratic perturbation.
 
 from __future__ import annotations
 import numpy as np
-from config import RSSTO_PANIC_ALPHA, RSSTO_PANIC_BETA, HAZARD_RADIUS
+from sim_config import RSSTO_PANIC_ALPHA, RSSTO_PANIC_BETA, HAZARD_RADIUS
 
 
 def compute_panic(agent, agents: list, hazard_pos: np.ndarray,

@@ -8,7 +8,12 @@ import json
 import os
 import time
 
-def dump_app_state(agents, rescue_agents, env, algo_name, frame, out_dir="output"):
+def dump_app_state(agents, rescue_agents, env, algo_name, frame, out_dir=None):
+    if out_dir is None:
+        # Default to the React dashboard public folder if it exists, else local output
+        dashboard_public = os.path.join(os.path.dirname(__file__), "dashboard", "public")
+        out_dir = dashboard_public if os.path.exists(dashboard_public) else "output"
+        
     os.makedirs(out_dir, exist_ok=True)
     
     payload = {
@@ -19,6 +24,7 @@ def dump_app_state(agents, rescue_agents, env, algo_name, frame, out_dir="output
             "center": [float(env.hazard_pos[0]), float(env.hazard_pos[1])],
             "radius": float(env.hazard_radius)
         },
+        "exits": [[float(ex.pos[0]), float(ex.pos[1])] for ex in env.exits],
         "victims": [],
         "rescue_teams": []
     }
@@ -28,7 +34,9 @@ def dump_app_state(agents, rescue_agents, env, algo_name, frame, out_dir="output
             payload["victims"].append({
                 "pos": [float(a.pos[0]), float(a.pos[1])],
                 "panic": float(getattr(a, "panic", 0.0)),
-                "priority_score": float(getattr(a, "rescue_score", 0.0))
+                "priority_score": float(getattr(a, "rescue_score", 0.0)),
+                "health": float(getattr(a, "health", 100.0)),
+                "profile": getattr(a, "profile", "Adult")
             })
             
     for ra in rescue_agents:

@@ -8,12 +8,10 @@ collects metrics, and produces a comparison table.
 from __future__ import annotations
 import copy, time
 import numpy as np
-from config import NUM_AGENTS, MAX_FRAMES
-from agents.agent import Agent
-from radar.radar_input import generate_agent_positions
+import sim_config as config
 from environment.environment import Environment
 from metrics.metrics import MetricsCollector
-from utils.math_utils import clamp_speed
+from utils.math_utils import distance, clamp_speed
 
 # Algorithm step functions
 from algorithms.social_force import sfm_step
@@ -93,6 +91,9 @@ def _maybe_unstick(agents, env, rng):
             nudge = goal_dir * 0.6 + jitter
             a.vel = clamp_speed(nudge, a.max_speed * 0.6)
             a.stuck_frames = 0
+            
+    # Remove internal grow_hazard function if it was accidentally nested
+
 
 
 def _make_agents(positions: list[tuple[float, float]]) -> list[Agent]:
@@ -126,6 +127,13 @@ def run_single(
             a.vel = clamp_speed(a.vel, a.max_speed * 0.9)
             a.pos[0] = np.clip(a.pos[0], 0, env.width)
             a.pos[1] = np.clip(a.pos[1], 0, env.height)
+            
+            # Apply health decay and speed reduction
+            if env.is_inside_hazard(a.pos):
+                a.health = max(0.0, a.health - 0.5)
+                a.max_speed = max(0.5, a.max_speed * 0.99)
+                
+        env.grow_hazard(0.02)
         _resolve_obstacle_collisions(agents, env)
         _resolve_hazard_overlap(agents, env)
         _maybe_unstick(agents, env, rng)
@@ -142,7 +150,7 @@ def run_single(
     result["Wall-clock (s)"] = round(elapsed, 3)
 
     if verbose:
-        print(f"  {name:>8s}  |  Evac {result['Evacuated']:>3d}/{NUM_AGENTS}"
+        print(f"  {name:>8s}  |  Evac {result['Evacuated']:>3d}/{config.NUM_AGENTS}"
               f"  |  Time {result['Evacuation Time']:>5d}"
               f"  |  Throughput {result['Throughput']:.4f}"
               f"  |  Congestion {result['Congestion']:.4f}"
@@ -156,15 +164,15 @@ def run_comparison(seed: int = 42, verbose: bool = True, record_positions: bool 
     When record_positions is True, also returns (results, traces, env).
     traces is a dict mapping algorithm → list of np.ndarray frames.
     """
-    positions = generate_agent_positions(NUM_AGENTS, seed=seed)
+    positions = generate_agent_positions(config.NUM_AGENTS, seed=seed)
     env = Environment(seed=seed)
 
     if verbose:
         print("=" * 80)
         print(f"  RS-SSTO Framework — Algorithm Comparison")
         print("=" * 80)
-        print(f"  Agents: {NUM_AGENTS}   Map: {env.width}×{env.height}"
-              f"   Obstacles: {len(env.obstacles)}   Exit Radius: {int(env.exit.radius)}px")
+        print(f"  Agents: {config.NUM_AGENTS}   Map: {env.width}×{env.height}"
+              f"   Obstacles: {len(env.obstacles)}   Exit Radius: {int(config.EXIT_RADIUS)}px")
         print("-" * 80)
 
     results: dict[str, dict] = {}

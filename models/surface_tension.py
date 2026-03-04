@@ -12,7 +12,7 @@ This prevents congestion and stampede-like pileups.
 
 from __future__ import annotations
 import numpy as np
-from config import RSSTO_TENSION_K, RSSTO_SAFE_DIST
+from sim_config import RSSTO_TENSION_K, RSSTO_SAFE_DIST
 
 
 def compute_surface_tension_force(

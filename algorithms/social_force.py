@@ -9,7 +9,7 @@ Each agent feels:
 
 from __future__ import annotations
 import numpy as np
-from config import (
+from sim_config import (
     SFM_DESIRED_SPEED, SFM_RELAX_TIME,
     SFM_REPULSION_A, SFM_REPULSION_B,
 )
@@ -21,6 +21,9 @@ def sfm_step(agents: list, environment, dt: float = 1.0) -> None:
     for agent in agents:
         if agent.evacuated:
             continue
+            
+        # Update goal to nearest exit
+        agent.goal = min(environment.exits, key=lambda ex: distance(agent.pos, ex.pos)).pos
 
         force = np.zeros(2)
 

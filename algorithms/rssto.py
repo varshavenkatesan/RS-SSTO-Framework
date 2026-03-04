@@ -17,11 +17,11 @@ macro-level guidance with micro-level crowd physics.
 
 from __future__ import annotations
 import numpy as np
-from config import (
+from sim_config import (
     RSSTO_SWARM_W, RSSTO_SWARM_C1, RSSTO_SWARM_C2,
     RSSTO_TENSION_K, RSSTO_SAFE_DIST,
     RSSTO_PANIC_ALPHA, RSSTO_PANIC_BETA,
-    EXIT_POS,
+    EXIT_POSITIONS,
 )
 from utils.math_utils import unit_vector, distance, clamp_speed
 from models.surface_tension import compute_surface_tension_force
@@ -31,16 +31,15 @@ from models.panic_model import compute_panic, panic_velocity_perturbation
 _rng = np.random.default_rng(42)
 
 
-def _find_gbest(agents: list) -> np.ndarray:
-    """Position of the agent closest to exit (personal-best)."""
+def _find_gbest(agents: list, env) -> np.ndarray:
+    """Position of the agent closest to an exit (personal-best)."""
     best = min(
         (a for a in agents if not a.evacuated),
-        key=lambda a: a.pbest_dist,
+        key=lambda a: min(distance(a.pbest_pos, ex.pos) for ex in env.exits),
         default=None,
     )
     if best is None:
-        from config import EXIT_POS
-        return np.array(EXIT_POS, dtype=float)
+        return np.array(EXIT_POSITIONS[0], dtype=float)
     return best.pbest_pos.copy()
 
 
@@ -49,11 +48,15 @@ def rssto_step(agents: list, environment, dt: float = 1.0) -> None:
     One RS-SSTO tick.
     Every agent receives the combined force and advances.
     """
-    gbest = _find_gbest(agents)
+    gbest = _find_gbest(agents, environment)
 
     for agent in agents:
         if agent.evacuated:
             continue
+            
+        # Dynamically target the closest exit
+        agent.goal = min(environment.exits, key=lambda ex: distance(agent.pos, ex.pos)).pos
+        agent.pbest_dist = distance(agent.pbest_pos, agent.goal)
 
         # ── 1. Swarm force (PSO velocity update) ────────────────────────
         r1 = _rng.random(2)
@@ -108,7 +111,7 @@ def rssto_step(agents: list, environment, dt: float = 1.0) -> None:
         goal_force = goal_dir * 2.6
 
         # ── 7. Exit-zone repulsion (reduce clustering near exit) ─────────
-        exit_pos = np.array(EXIT_POS, dtype=float)
+        exit_pos = agent.goal # Repulsion from the current target exit
         exit_vec = agent.pos - exit_pos
         exit_dist = float(np.linalg.norm(exit_vec))
         if exit_dist < 100:

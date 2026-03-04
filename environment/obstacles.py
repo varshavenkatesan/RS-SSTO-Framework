@@ -6,10 +6,10 @@ Generates and stores rectangular obstacles.
 
 from __future__ import annotations
 import numpy as np
-from config import (
+from sim_config import (
     MAP_WIDTH, MAP_HEIGHT, NUM_OBSTACLES,
     OBS_MIN_SIZE, OBS_MAX_SIZE,
-    EXIT_POS, HAZARD_POS, HAZARD_RADIUS,
+    EXIT_POSITIONS, HAZARD_POS, HAZARD_RADIUS,
 )
 
 
@@ -57,8 +57,13 @@ def generate_obstacles(seed: int | None = None) -> list[Obstacle]:
 
         centre = np.array([x + w / 2, y + h / 2])
 
-        # Keep clear of exit
-        if np.linalg.norm(centre - np.array(EXIT_POS)) < 100:
+        # Keep clear of ALL exits
+        is_near_exit = False
+        for pos in EXIT_POSITIONS:
+            if np.linalg.norm(centre - np.array(pos)) < 100:
+                is_near_exit = True
+                break
+        if is_near_exit:
             continue
         # Keep clear of hazard
         if np.linalg.norm(centre - np.array(HAZARD_POS)) < HAZARD_RADIUS + 40:

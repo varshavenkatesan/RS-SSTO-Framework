@@ -7,7 +7,7 @@ Returns a list of (x, y) positions for detected agents.
 
 from __future__ import annotations
 import numpy as np
-from config import MAP_WIDTH, MAP_HEIGHT, EXIT_POS, HAZARD_POS, HAZARD_RADIUS
+from sim_config import MAP_WIDTH, MAP_HEIGHT, EXIT_POSITIONS, HAZARD_POS, HAZARD_RADIUS
 
 
 def generate_agent_positions(n: int, seed: int | None = None) -> list[tuple[float, float]]:
@@ -36,9 +36,14 @@ def generate_agent_positions(n: int, seed: int | None = None) -> list[tuple[floa
             continue
 
         # Must not be already at exit
-        dx = x - EXIT_POS[0]
-        dy = y - EXIT_POS[1]
-        if np.sqrt(dx * dx + dy * dy) < 60:
+        is_at_exit = False
+        for pos in EXIT_POSITIONS:
+            dx = x - pos[0]
+            dy = y - pos[1]
+            if np.sqrt(dx * dx + dy * dy) < 60:
+                is_at_exit = True
+                break
+        if is_at_exit:
             continue
 
         positions.append((x, y))
