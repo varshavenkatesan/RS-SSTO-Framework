@@ -465,7 +465,7 @@ def run_visual(
             # HUD extension: recent events
             for i, msg in enumerate(recent_messages):
                 lbl = font.render(f"Event: {msg}", True, (200, 200, 200))
-                screen.blit(lbl, (10, 110 + i * 16))
+                screen.blit(lbl, (10, 150 + i * 16))
             pygame.display.flip()
             if recorder:
                 recorder.append(screen)
