@@ -20,6 +20,8 @@ class Agent:
         "pbest_pos", "pbest_dist",
         # Stuck detection
         "stuck_frames",
+        # Added for Rescue Prioritization
+        "rescue_score",
     )
 
     def __init__(self, x: float, y: float):
